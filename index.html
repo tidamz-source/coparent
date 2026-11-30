@@ -140,10 +140,24 @@ img.full{width:100%;border-radius:14px;margin-top:10px}
 .card.news{box-shadow:inset 0 0 0 2px var(--acc)}
 .card.news .li{padding:9px 0}
 nav button[data-badge]::after{content:attr(data-badge);position:absolute;top:5px;left:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:99px;background:#F87171;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center}
-.xtools .chips{flex-wrap:nowrap;overflow-x:auto;margin:6px -20px;padding:2px 20px;scrollbar-width:none}
-.xtools .chips::-webkit-scrollbar{display:none}
-.xtools .chip{flex:none;padding:6px 12px 6px 6px;font-size:13px}
-.xtools .chip.xs{padding:6px 12px}
+.xhead{display:flex;align-items:center;justify-content:space-between;margin:22px 0 4px}
+.xhead h2{margin:0}
+.funnel{position:relative;width:38px;height:38px;border-radius:12px;border:0;background:var(--card);color:var(--mut);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .2s,color .2s,transform .15s}
+.funnel:active{transform:scale(.92)}
+.funnel.on{background:var(--acc);color:var(--bg)}
+.funnel.on::after{content:"";position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#F87171;border:2px solid var(--bg)}
+.xpills{display:flex;gap:6px;margin:6px 0 2px}
+.xpill{display:flex;align-items:center;gap:6px;border:0;border-radius:99px;padding:5px 12px 5px 6px;background:rgba(196,181,253,.16);color:var(--acc);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.xclear{border:0;width:28px;height:28px;border-radius:50%;background:var(--card);color:var(--mut);font-size:12px;cursor:pointer}
+.xlab{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:18px 0 8px}
+.xopts{display:flex;flex-direction:column;gap:6px}
+.xopt{display:flex;align-items:center;gap:12px;border:0;border-radius:16px;padding:10px 12px;background:var(--bg);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .2s,box-shadow .2s}
+.xopt.on{box-shadow:inset 0 0 0 2px var(--acc);background:rgba(196,181,253,.10)}
+.xopt .xi{width:36px;height:36px;border-radius:12px;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:17px;flex:none}
+.xopt b{display:block;font-size:15px}
+.xopt small{display:block;font-size:12px;color:var(--mut)}
+.xopt .xck{width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:var(--bg);background:transparent;box-shadow:inset 0 0 0 2px var(--card2)}
+.xopt.on .xck{background:var(--acc);box-shadow:none}
 .xgh{display:flex;justify-content:space-between;align-items:center;margin:14px 4px -4px;font-size:14px;font-weight:700;color:var(--mut)}
 .xgh b{color:var(--ink)}
 /* choix de couleur des têtes */
@@ -769,8 +783,7 @@ function vDep(){
   </div>
   ${Object.keys(cats).length?`<h2>Par catégorie</h2><div class="card">${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="margin:6px 0"><div class="row sp"><span>${CATS[k]||k}</span><b style="${v<0?'color:#86EFAC':''}">${fmtE(v)}</b></div><div class="catbar" style="width:${Math.abs(v)/maxC*100}%;${v<0?'background:#86EFAC':''}"></div></div>`).join('')}</div>`:''}
   ${(S.recurring||[]).length?`<h2>Chaque mois · ${fmtE(recTotal())}</h2><div class="rec">${S.recurring.slice().sort((a,b)=>a.day-b.day).map(r=>`<button class="rc" onclick="openRecur('${r.id}')"><div class="row sp">${head(r.payer,28)}<span class="mut" style="font-weight:700">le ${r.day}</span></div><b>${fmtE(r.amount)}</b><div class="l">${esc(r.label)}</div></button>`).join('')}</div>`:''}
-  <h2>Dépenses du mois</h2>
-  ${st.ex.length?expTools():''}
+  ${st.ex.length?expHead(st.ex):'<h2>Dépenses du mois</h2>'}
   ${st.ex.length?expList(st.ex):'<div class="card"><div class="empty">Aucune dépense. Touche + pour en ajouter.</div></div>'}
   <h2>Historique</h2>
   <div class="card">${hist.length?hist.map(m=>{const s=monthStats(m),ok=S.months[m]?.settled;return `<div class="li" onclick="depM='${m}';render();scrollTo(0,0)"><div class="grow"><div class="t">${fmtM(m)}</div><div class="mut">${fmtE(s.total)} · ${ok?'réglé le '+fmtS(S.months[m].at):(Math.abs(s.bal)<.005?'équilibre':name(s.bal>0?'B':'A')+' doit '+fmtE(Math.abs(s.bal))+' à '+name(s.bal>0?'A':'B'))}</div></div><span class="pill ${ok?'ok':'wait'}">${ok?'Réglé':'À régler'}</span></div>`}).join(''):'<div class="empty">Pas encore d\'historique</div>'}</div>`;
@@ -778,11 +791,26 @@ function vDep(){
 /* ---------- tri & filtre de la liste des dépenses (réglage propre à ce téléphone) ---------- */
 const XP_KEY='coparent_expview';
 let XV=(()=>{try{return Object.assign({sort:'date',who:'all'},JSON.parse(localStorage.getItem(XP_KEY)))}catch(e){return{sort:'date',who:'all'}}})();
-function setXV(k,v){XV[k]=v;try{localStorage.setItem(XP_KEY,JSON.stringify(XV))}catch(e){}render()}
-const SORTS=[['date','Date'],['saisie','Dernière saisie'],['montant','Montant'],['cat','Catégorie'],['payeur','Qui a payé']];
-function expTools(){
-  return `<div class="xtools"><div class="chips">${SORTS.map(([k,l])=>`<button class="chip xs ${XV.sort===k?'on':''}" onclick="setXV('sort','${k}')">${l}</button>`).join('')}</div>
-  <div class="chips">${[['all','Tous'],['A',name('A')],['B',name('B')]].map(([k,l])=>`<button class="chip ${k==='all'?'xs':''} ${XV.who===k?'on':''}" onclick="setXV('who','${k}')">${k==='all'?'':head(k,22)}${l}</button>`).join('')}</div></div>`;
+const XV_DEF={sort:'date',who:'all'};
+const xvActive=()=>XV.sort!==XV_DEF.sort||XV.who!==XV_DEF.who;
+function setXV(k,v){XV[k]=v;try{localStorage.setItem(XP_KEY,JSON.stringify(XV))}catch(e){}render();if(document.body.classList.contains('sheet')&&$('#xvsheet'))openXV()}
+function resetXV(){XV={...XV_DEF};try{localStorage.setItem(XP_KEY,JSON.stringify(XV))}catch(e){}render();if($('#xvsheet'))openXV()}
+const SORTS=[['date','Date','📅','La plus récente en haut'],['saisie','Dernière saisie','🕘','La dernière ajoutée en haut'],['montant','Montant','💶','Du plus gros au plus petit'],['cat','Catégorie','🏷️','Regroupé, avec sous-totaux'],['payeur','Qui a payé','👥','Un bloc par parent']];
+const FUNNEL='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>';
+function expHead(ex){
+  const s=SORTS.find(x=>x[0]===XV.sort);
+  const tags=[XV.sort!=='date'?s[1]:'',XV.who!=='all'?name(XV.who):''].filter(Boolean);
+  return `<div class="xhead"><h2>Dépenses du mois</h2><button class="funnel ${xvActive()?'on':''}" aria-label="Trier et filtrer" onclick="openXV()">${FUNNEL}</button></div>
+  ${tags.length?`<div class="xpills"><button class="xpill" onclick="openXV()">${XV.who!=='all'?head(XV.who,20):''}${tags.join(' · ')}</button><button class="xclear" aria-label="Réinitialiser" onclick="resetXV()">✕</button></div>`:''}`;
+}
+function openXV(){
+  const st=monthStats(depM),n=st.ex.filter(e=>XV.who==='all'||e.payer===XV.who).length;
+  openSheet(`<div id="xvsheet"><div class="row sp"><h3 style="margin:0">Trier et filtrer</h3>${xvActive()?'<button class="btn sm sec" onclick="resetXV()">Réinitialiser</button>':''}</div>
+  <div class="xlab">Trier par</div>
+  <div class="xopts">${SORTS.map(([k,l,i,d])=>`<button class="xopt ${XV.sort===k?'on':''}" onclick="setXV('sort','${k}')"><span class="xi">${i}</span><span class="grow"><b>${l}</b><small>${d}</small></span><span class="xck">${XV.sort===k?'✓':''}</span></button>`).join('')}</div>
+  <div class="xlab">Payé par</div>
+  <div class="seg slider" data-k="xvwho">${[['all','Tous'],['A',name('A')],['B',name('B')]].map(([k,l])=>`<button class="${XV.who===k?'on':''}" onclick="setXV('who','${k}')">${l}</button>`).join('')}</div>
+  <button class="btn full" onclick="closeSheet()">Voir ${n} dépense${n>1?'s':''}</button></div>`);
 }
 function expRow(e){
   return `<div class="li" onclick="openExp('${e.id}')">
