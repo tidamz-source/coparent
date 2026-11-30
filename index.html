@@ -137,6 +137,9 @@ img.full{width:100%;border-radius:14px;margin-top:10px}
 .doc.add{border:2px dashed var(--card2);background:transparent;cursor:pointer;color:var(--mut);font-weight:700;justify-content:center;width:100%;font:inherit}
 .doc input[type=file]{display:none}
 .nhead{display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--card2);color:var(--mut);font-weight:800;flex:none;border:2px dashed #5B6178;box-sizing:border-box}
+.card.news{box-shadow:inset 0 0 0 2px var(--acc)}
+.card.news .li{padding:9px 0}
+nav button[data-badge]::after{content:attr(data-badge);position:absolute;top:5px;left:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:99px;background:#F87171;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center}
 /* choix de couleur des têtes */
 .headbtn{position:relative;border:0;background:none;padding:0;border-radius:50%;cursor:pointer;flex:none;transition:transform .15s}
 .headbtn:active{transform:scale(.94)}
@@ -322,7 +325,8 @@ async function sync(){
         else{L[r.k]={c:r.c,id:r.id,data:JSON.parse(r.d)};M[r.k]={c:r.c,id:r.id,u:r.u,h:hash(r.d)}}}
     }
     if(first){const keys=new Set(j.rows.map(r=>r.k));for(const k in L)if(!keys.has(k))delete L[k];changed=true}
-    if(changed){fromRecords(L);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!document.body.classList.contains('sheet'))render()}
+    const before=news().length;
+    if(changed){fromRecords(L);setTimeout(()=>{const n=news();if(n.length>before){const l=n[0];const t=`${S.settings.parents[l.who].name} ${l.text}`;toast('🔔 '+(t.length>44?t.slice(0,43)+'…':t))}},50);try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(!document.body.classList.contains('sheet'))render()}
     else try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
     SY.last=Date.now();SY.err='';
   }catch(e){SY.err=String(e.message||e).includes('fetch')?'Pas de connexion au script':String(e.message||e)}
@@ -601,8 +605,9 @@ function render(){
   if(tab==='cal'){fab.style.display='';fab.onclick=()=>openEvent(null,today())}
   else if(tab==='dep'){fab.style.display='';fab.onclick=()=>openExp()}
   else fab.style.display='none';
-  sliders();
+  sliders();updNewsBadge();
 }
+function updNewsBadge(){const b=document.querySelector('#nav button[data-t=today]');if(!b)return;const n=tab==='today'?0:news().length;if(n)b.dataset.badge=n>9?'9+':n;else delete b.dataset.badge}
 
 /* ---------- sheet ---------- */
 function openSheet(h){$('#sheet').innerHTML=h;document.body.classList.add('sheet');$('#sheet').scrollTop=0;requestAnimationFrame(()=>$('#sheet').querySelectorAll('.slider').forEach(placeInd))}
@@ -620,6 +625,20 @@ function evRow(e){
   <div class="mut">${fmtS(e.date)}${e.time?' · '+esc(e.time):''} · ${kidName(e.child)}${e.place?' · '+esc(e.place):''}${who}</div></div></div>`;
 }
 const byDT=(a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||''));
+/* ---------- nouveautés : ce que l'autre parent a fait depuis ta dernière visite ---------- */
+const SEEN_KEY='coparent_seen';
+function seenTs(){try{let v=+localStorage.getItem(SEEN_KEY);if(!v){v=Date.now();localStorage.setItem(SEEN_KEY,String(v))}return v}catch(e){return Date.now()}}
+function news(){const me=S.settings.me,t=seenTs();return (S.log||[]).filter(l=>l.who&&l.who!==me&&l.ts>t)}
+function markSeen(silent){try{localStorage.setItem(SEEN_KEY,String(Date.now()))}catch(e){}if(!silent)render()}
+function newsIcon(t){return /dépense|aide|réglé|rouvert/.test(t)?'💶':/événement/.test(t)?'📅':/garde|échange|vacances|nuit/.test(t)?'🔄':/document|fiche/.test(t)?'📄':'✏️'}
+function ago(ts){const m=Math.round((Date.now()-ts)/60000);if(m<1)return "à l'instant";if(m<60)return 'il y a '+m+' min';const h=Math.round(m/60);if(h<24)return 'il y a '+h+' h';const d=new Date(ts);return fmtS(ymd(d))}
+function newsCard(){
+  const n=news();if(!n.length)return '';
+  const who=n[0].who;
+  return `<div class="card news"><div class="row sp"><div class="row" style="gap:10px">${head(who,34)}<b>${n.length} nouveauté${n.length>1?'s':''} de ${name(who)}</b></div><button class="btn sm" onclick="markSeen()">Vu</button></div>
+  ${n.slice(0,5).map(l=>`<div class="li" onclick="go('plus');sub='journal';render()"><span style="font-size:18px">${newsIcon(l.text)}</span><div class="grow"><div style="font-size:14px"><b>${name(l.who)}</b> ${esc(l.text)}</div><div class="mut">${ago(l.ts)}</div></div></div>`).join('')}
+  ${n.length>5?`<div class="mut" style="margin-top:6px">+ ${n.length-5} autre${n.length-5>1?'s':''} dans le journal</div>`:''}</div>`;
+}
 function vToday(){
   const now=new Date(),t=today(),h=holderAt(now),ns=nextSwitch(now);
   const v=vacOf(t),nv=VAC().find(x=>x.s>t),vv=v||nv;
@@ -628,7 +647,7 @@ function vToday(){
   const days=vv&&!v?Math.round((parse(vv.s)-parse(t))/864e5):0;
   const b=globalBal(),debtor=b>0?'B':'A';
   const nx=ev[0];
-  return `
+  return `${newsCard()}
   <div class="hero" style="background:${col(h)}">
     ${head(h,64)}
     <div><div class="k">En ce moment</div>
@@ -882,6 +901,7 @@ function vPlus(){
   return `<div class="seg slider" data-k="plus">${Object.entries(tabs).map(([k,v])=>`<button class="${sub===k?'on':''}" onclick="sub='${k}';render()">${v}</button>`).join('')}</div>`+(({journal:vJournal,reg:vReg,save:vSave})[sub]||vJournal)();
 }
 function vJournal(){
+  setTimeout(()=>{if(news().length){markSeen(true);updNewsBadge()}},0);
   return `<div class="card">${S.log.length?S.log.slice(0,100).map(l=>{const d=new Date(l.ts);return `<div class="li" style="cursor:default">${head(l.who,32)}<div class="grow"><div><b>${name(l.who)}</b> ${esc(l.text)}</div><div class="mut">${fmtS(ymd(d))} à ${pad(d.getHours())}h${pad(d.getMinutes())}</div></div></div>`}).join(''):'<div class="empty">Aucune modification pour l\'instant</div>'}</div>`;
 }
 function vReg(){
