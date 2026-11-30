@@ -140,6 +140,12 @@ img.full{width:100%;border-radius:14px;margin-top:10px}
 .card.news{box-shadow:inset 0 0 0 2px var(--acc)}
 .card.news .li{padding:9px 0}
 nav button[data-badge]::after{content:attr(data-badge);position:absolute;top:5px;left:calc(50% + 4px);min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:99px;background:#F87171;color:#fff;font-size:11px;font-weight:800;line-height:18px;text-align:center}
+.xtools .chips{flex-wrap:nowrap;overflow-x:auto;margin:6px -20px;padding:2px 20px;scrollbar-width:none}
+.xtools .chips::-webkit-scrollbar{display:none}
+.xtools .chip{flex:none;padding:6px 12px 6px 6px;font-size:13px}
+.xtools .chip.xs{padding:6px 12px}
+.xgh{display:flex;justify-content:space-between;align-items:center;margin:14px 4px -4px;font-size:14px;font-weight:700;color:var(--mut)}
+.xgh b{color:var(--ink)}
 /* choix de couleur des têtes */
 .headbtn{position:relative;border:0;background:none;padding:0;border-radius:50%;cursor:pointer;flex:none;transition:transform .15s}
 .headbtn:active{transform:scale(.94)}
@@ -534,7 +540,7 @@ function genRecurring(){
       if(S.expenses.some(e=>e.recurId===r.id&&e.date.slice(0,7)===m))continue;
       const date=m+'-'+pad(Math.min(r.day,dim(m)));
       if(date>t)continue;
-      S.expenses.push({id:r.id+'-'+m,label:r.label,amount:r.amount,date,payer:r.payer,cat:r.cat,child:r.child,recurId:r.id});
+      S.expenses.push({id:r.id+'-'+m,label:r.label,amount:r.amount,date,payer:r.payer,cat:r.cat,child:r.child,recurId:r.id,at:Date.now()});
       if(S.months[m]?.settled)S.months[m]={settled:false};
       changed=true;
     }
@@ -764,11 +770,42 @@ function vDep(){
   ${Object.keys(cats).length?`<h2>Par catégorie</h2><div class="card">${Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="margin:6px 0"><div class="row sp"><span>${CATS[k]||k}</span><b style="${v<0?'color:#86EFAC':''}">${fmtE(v)}</b></div><div class="catbar" style="width:${Math.abs(v)/maxC*100}%;${v<0?'background:#86EFAC':''}"></div></div>`).join('')}</div>`:''}
   ${(S.recurring||[]).length?`<h2>Chaque mois · ${fmtE(recTotal())}</h2><div class="rec">${S.recurring.slice().sort((a,b)=>a.day-b.day).map(r=>`<button class="rc" onclick="openRecur('${r.id}')"><div class="row sp">${head(r.payer,28)}<span class="mut" style="font-weight:700">le ${r.day}</span></div><b>${fmtE(r.amount)}</b><div class="l">${esc(r.label)}</div></button>`).join('')}</div>`:''}
   <h2>Dépenses du mois</h2>
-  <div class="card">${st.ex.length?st.ex.sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="li" onclick="openExp('${e.id}')">
-    ${head(e.payer,36)}
-    <div class="grow"><div class="t">${esc(e.label)}${e.recurId?'<span class="rbadge">↻</span>':''}</div><div class="mut">${fmtS(e.date)} · ${(CATS[e.cat]||'').split(' ').slice(1).join(' ')} · ${kidName(e.child)} · payé par ${name(e.payer)}</div></div><b style="${e.amount<0?'color:#86EFAC':''}">${fmtE(e.amount)}</b></div>`).join(''):'<div class="empty">Aucune dépense. Touche + pour en ajouter.</div>'}</div>
+  ${st.ex.length?expTools():''}
+  ${st.ex.length?expList(st.ex):'<div class="card"><div class="empty">Aucune dépense. Touche + pour en ajouter.</div></div>'}
   <h2>Historique</h2>
   <div class="card">${hist.length?hist.map(m=>{const s=monthStats(m),ok=S.months[m]?.settled;return `<div class="li" onclick="depM='${m}';render();scrollTo(0,0)"><div class="grow"><div class="t">${fmtM(m)}</div><div class="mut">${fmtE(s.total)} · ${ok?'réglé le '+fmtS(S.months[m].at):(Math.abs(s.bal)<.005?'équilibre':name(s.bal>0?'B':'A')+' doit '+fmtE(Math.abs(s.bal))+' à '+name(s.bal>0?'A':'B'))}</div></div><span class="pill ${ok?'ok':'wait'}">${ok?'Réglé':'À régler'}</span></div>`}).join(''):'<div class="empty">Pas encore d\'historique</div>'}</div>`;
+}
+/* ---------- tri & filtre de la liste des dépenses (réglage propre à ce téléphone) ---------- */
+const XP_KEY='coparent_expview';
+let XV=(()=>{try{return Object.assign({sort:'date',who:'all'},JSON.parse(localStorage.getItem(XP_KEY)))}catch(e){return{sort:'date',who:'all'}}})();
+function setXV(k,v){XV[k]=v;try{localStorage.setItem(XP_KEY,JSON.stringify(XV))}catch(e){}render()}
+const SORTS=[['date','Date'],['saisie','Dernière saisie'],['montant','Montant'],['cat','Catégorie'],['payeur','Qui a payé']];
+function expTools(){
+  return `<div class="xtools"><div class="chips">${SORTS.map(([k,l])=>`<button class="chip xs ${XV.sort===k?'on':''}" onclick="setXV('sort','${k}')">${l}</button>`).join('')}</div>
+  <div class="chips">${[['all','Tous'],['A',name('A')],['B',name('B')]].map(([k,l])=>`<button class="chip ${k==='all'?'xs':''} ${XV.who===k?'on':''}" onclick="setXV('who','${k}')">${k==='all'?'':head(k,22)}${l}</button>`).join('')}</div></div>`;
+}
+function expRow(e){
+  return `<div class="li" onclick="openExp('${e.id}')">
+    ${head(e.payer,36)}
+    <div class="grow"><div class="t">${esc(e.label)}${e.recurId?'<span class="rbadge">↻</span>':''}</div><div class="mut">${fmtS(e.date)} · ${(CATS[e.cat]||'').split(' ').slice(1).join(' ')} · ${kidName(e.child)} · ${e.amount<0?'perçue':'payé'} par ${name(e.payer)}</div></div><b style="${e.amount<0?'color:#86EFAC':''}">${fmtE(e.amount)}</b></div>`;
+}
+function expList(all){
+  const idx=new Map(S.expenses.map((e,i)=>[e.id,i]));
+  let ex=all.filter(e=>XV.who==='all'||e.payer===XV.who);
+  if(!ex.length)return `<div class="card"><div class="empty">Aucune dépense de ${name(XV.who)} ce mois-ci.</div></div>`;
+  const byDate=(a,b)=>b.date.localeCompare(a.date)||((idx.get(a.id)||0)-(idx.get(b.id)||0));
+  const card=list=>`<div class="card">${list.map(expRow).join('')}</div>`;
+  const group=(keyOf,labelOf)=>{
+    const g=new Map();ex.slice().sort(byDate).forEach(e=>{const k=keyOf(e);if(!g.has(k))g.set(k,[]);g.get(k).push(e)});
+    return [...g.entries()].sort((a,b)=>b[1].reduce((s,e)=>s+e.amount,0)-a[1].reduce((s,e)=>s+e.amount,0))
+      .map(([k,l])=>`<div class="xgh"><span class="row" style="gap:8px">${labelOf(k)}</span><b>${fmtE(l.reduce((s,e)=>s+e.amount,0))}</b></div>${card(l)}`).join('');
+  };
+  if(XV.sort==='cat')return group(e=>e.cat,k=>CATS[k]||k);
+  if(XV.sort==='payeur')return group(e=>e.payer,k=>`${head(k,22)}${name(k)}`);
+  if(XV.sort==='saisie')ex.sort((a,b)=>(b.at||0)-(a.at||0)||((idx.get(b.id)||0)-(idx.get(a.id)||0)));
+  else if(XV.sort==='montant')ex.sort((a,b)=>b.amount-a.amount);
+  else ex.sort(byDate);
+  return card(ex);
 }
 function openExp(id,recur){
   const e=id?S.expenses.find(x=>x.id===id):{date:today(),payer:S.settings.me,cat:'ecole',child:'all'};
@@ -801,7 +838,7 @@ function saveExp(id){
     S.recurring.push(r);genRecurring();
     depM=o.date.slice(0,7);closeSheet();commit(`a ajouté la dépense mensuelle « ${o.label} » ${fmtE(o.amount)} (le ${r.day} de chaque mois)`);return;
   }
-  if(id)Object.assign(S.expenses.find(x=>x.id===id),o);else S.expenses.push({id:uid(),...o});
+  if(id)Object.assign(S.expenses.find(x=>x.id===id),o);else S.expenses.push({id:uid(),...o,at:Date.now()});
   const m=o.date.slice(0,7);let extra='';
   if(S.months[m]?.settled){S.months[m]={settled:false};extra=' (mois rouvert)'}
   depM=m;closeSheet();commit(`${id?'a modifié':'a ajouté'} la dépense « ${o.label} » ${fmtE(o.amount)}${extra}`);
