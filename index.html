@@ -158,6 +158,8 @@ nav button[data-badge]::after{content:attr(data-badge);position:absolute;top:5px
 .xopt small{display:block;font-size:12px;color:var(--mut)}
 .xopt .xck{width:22px;height:22px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:var(--bg);background:transparent;box-shadow:inset 0 0 0 2px var(--card2)}
 .xopt.on .xck{background:var(--acc);box-shadow:none}
+.xopt .xck{transition:transform .3s cubic-bezier(.34,1.32,.5,1),background .2s}
+.xopt .xck.turn-asc{transform:rotate(180deg)}
 .xgh{display:flex;justify-content:space-between;align-items:center;margin:14px 4px -4px;font-size:14px;font-weight:700;color:var(--mut)}
 .xgh b{color:var(--ink)}
 /* choix de couleur des têtes */
@@ -790,16 +792,23 @@ function vDep(){
 }
 /* ---------- tri & filtre de la liste des dépenses (réglage propre à ce téléphone) ---------- */
 const XP_KEY='coparent_expview';
-let XV=(()=>{try{return Object.assign({sort:'date',who:'all'},JSON.parse(localStorage.getItem(XP_KEY)))}catch(e){return{sort:'date',who:'all'}}})();
-const XV_DEF={sort:'date',who:'all'};
-const xvActive=()=>XV.sort!==XV_DEF.sort||XV.who!==XV_DEF.who;
-function setXV(k,v){XV[k]=v;try{localStorage.setItem(XP_KEY,JSON.stringify(XV))}catch(e){}render();if(document.body.classList.contains('sheet')&&$('#xvsheet'))openXV()}
-function resetXV(){XV={...XV_DEF};try{localStorage.setItem(XP_KEY,JSON.stringify(XV))}catch(e){}render();if($('#xvsheet'))openXV()}
-const SORTS=[['date','Date','📅','La plus récente en haut'],['saisie','Dernière saisie','🕘','La dernière ajoutée en haut'],['montant','Montant','💶','Du plus gros au plus petit'],['cat','Catégorie','🏷️','Regroupé, avec sous-totaux'],['payeur','Qui a payé','👥','Un bloc par parent']];
+let XV=(()=>{try{return Object.assign({sort:'date',who:'all',dir:'desc'},JSON.parse(localStorage.getItem(XP_KEY)))}catch(e){return{sort:'date',who:'all',dir:'desc'}}})();
+const XV_DEF={sort:'date',who:'all',dir:'desc'};
+const xvActive=()=>XV.sort!==XV_DEF.sort||XV.who!==XV_DEF.who||XV.dir!==XV_DEF.dir;
+function saveXV(){try{localStorage.setItem(XP_KEY,JSON.stringify(XV))}catch(e){}render();if(document.body.classList.contains('sheet')&&$('#xvsheet'))openXV()}
+function setXV(k,v){
+  if(k==='sort'){if(XV.sort===v)XV.dir=XV.dir==='desc'?'asc':'desc';else{XV.sort=v;XV.dir='desc'}} // 2e tap = ordre inversé
+  else XV[k]=v;
+  saveXV();
+}
+function resetXV(){XV={...XV_DEF};saveXV()}
+// [clé, nom, icône, texte ordre décroissant, texte ordre croissant]
+const SORTS=[['date','Date','📅','La plus récente en haut','La plus ancienne en haut'],['saisie','Dernière saisie','🕘','La dernière ajoutée en haut','La première ajoutée en haut'],['montant','Montant','💶','Du plus gros au plus petit','Du plus petit au plus gros'],['cat','Catégorie','🏷️','Plus gros total en premier','Plus petit total en premier'],['payeur','Qui a payé','👥','Plus gros total en premier','Plus petit total en premier']];
+const ARROW=d=>d==='asc'?'↑':'↓';
 const FUNNEL='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>';
 function expHead(ex){
   const s=SORTS.find(x=>x[0]===XV.sort);
-  const tags=[XV.sort!=='date'?s[1]:'',XV.who!=='all'?name(XV.who):''].filter(Boolean);
+  const tags=[XV.sort!=='date'||XV.dir!=='desc'?s[1]+' '+ARROW(XV.dir):'',XV.who!=='all'?name(XV.who):''].filter(Boolean);
   return `<div class="xhead"><h2>Dépenses du mois</h2><button class="funnel ${xvActive()?'on':''}" aria-label="Trier et filtrer" onclick="openXV()">${FUNNEL}</button></div>
   ${tags.length?`<div class="xpills"><button class="xpill" onclick="openXV()">${XV.who!=='all'?head(XV.who,20):''}${tags.join(' · ')}</button><button class="xclear" aria-label="Réinitialiser" onclick="resetXV()">✕</button></div>`:''}`;
 }
@@ -807,7 +816,8 @@ function openXV(){
   const st=monthStats(depM),n=st.ex.filter(e=>XV.who==='all'||e.payer===XV.who).length;
   openSheet(`<div id="xvsheet"><div class="row sp"><h3 style="margin:0">Trier et filtrer</h3>${xvActive()?'<button class="btn sm sec" onclick="resetXV()">Réinitialiser</button>':''}</div>
   <div class="xlab">Trier par</div>
-  <div class="xopts">${SORTS.map(([k,l,i,d])=>`<button class="xopt ${XV.sort===k?'on':''}" onclick="setXV('sort','${k}')"><span class="xi">${i}</span><span class="grow"><b>${l}</b><small>${d}</small></span><span class="xck">${XV.sort===k?'✓':''}</span></button>`).join('')}</div>
+  <div class="xopts">${SORTS.map(([k,l,i,dd,da])=>{const on=XV.sort===k;return `<button class="xopt ${on?'on':''}" onclick="setXV('sort','${k}')"><span class="xi">${i}</span><span class="grow"><b>${l}</b><small>${on&&XV.dir==='asc'?da:dd}</small></span><span class="xck ${on?'turn-'+XV.dir:''}">${on?'↓':''}</span></button>`}).join('')}</div>
+  <div class="mut" style="margin-top:8px;font-size:12px">Touche à nouveau le tri choisi pour inverser l'ordre.</div>
   <div class="xlab">Payé par</div>
   <div class="seg slider" data-k="xvwho">${[['all','Tous'],['A',name('A')],['B',name('B')]].map(([k,l])=>`<button class="${XV.who===k?'on':''}" onclick="setXV('who','${k}')">${l}</button>`).join('')}</div>
   <button class="btn full" onclick="closeSheet()">Voir ${n} dépense${n>1?'s':''}</button></div>`);
@@ -823,16 +833,17 @@ function expList(all){
   if(!ex.length)return `<div class="card"><div class="empty">Aucune dépense de ${name(XV.who)} ce mois-ci.</div></div>`;
   const byDate=(a,b)=>b.date.localeCompare(a.date)||((idx.get(a.id)||0)-(idx.get(b.id)||0));
   const card=list=>`<div class="card">${list.map(expRow).join('')}</div>`;
+  const sgn=XV.dir==='asc'?-1:1;
   const group=(keyOf,labelOf)=>{
-    const g=new Map();ex.slice().sort(byDate).forEach(e=>{const k=keyOf(e);if(!g.has(k))g.set(k,[]);g.get(k).push(e)});
-    return [...g.entries()].sort((a,b)=>b[1].reduce((s,e)=>s+e.amount,0)-a[1].reduce((s,e)=>s+e.amount,0))
+    const g=new Map();ex.slice().sort((a,b)=>sgn*byDate(a,b)).forEach(e=>{const k=keyOf(e);if(!g.has(k))g.set(k,[]);g.get(k).push(e)});
+    return [...g.entries()].sort((a,b)=>sgn*(b[1].reduce((s,e)=>s+e.amount,0)-a[1].reduce((s,e)=>s+e.amount,0)))
       .map(([k,l])=>`<div class="xgh"><span class="row" style="gap:8px">${labelOf(k)}</span><b>${fmtE(l.reduce((s,e)=>s+e.amount,0))}</b></div>${card(l)}`).join('');
   };
   if(XV.sort==='cat')return group(e=>e.cat,k=>CATS[k]||k);
   if(XV.sort==='payeur')return group(e=>e.payer,k=>`${head(k,22)}${name(k)}`);
-  if(XV.sort==='saisie')ex.sort((a,b)=>(b.at||0)-(a.at||0)||((idx.get(b.id)||0)-(idx.get(a.id)||0)));
-  else if(XV.sort==='montant')ex.sort((a,b)=>b.amount-a.amount);
-  else ex.sort(byDate);
+  if(XV.sort==='saisie')ex.sort((a,b)=>sgn*((b.at||0)-(a.at||0)||((idx.get(b.id)||0)-(idx.get(a.id)||0))));
+  else if(XV.sort==='montant')ex.sort((a,b)=>sgn*(b.amount-a.amount));
+  else ex.sort((a,b)=>sgn*byDate(a,b));
   return card(ex);
 }
 function openExp(id,recur){
